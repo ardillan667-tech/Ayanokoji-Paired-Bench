@@ -1,0 +1,7 @@
+tt 2
+rootguard 0
+tactic 76
+searchfix 1
+rfp 95
+lmr 78
+orderfix 100

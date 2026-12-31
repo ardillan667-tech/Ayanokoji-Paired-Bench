@@ -1,0 +1,29 @@
+name: V1267 vs V1265+ 3+2 public
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and install chess library
+        run: |
+          python3 -m pip install --break-system-packages chess==1.11.2
+          g++ -std=c++17 -O3 -DNDEBUG -pthread -mavx2 -mbmi2 -mpopcnt motor/engine.cpp -o motor/aya_rapido
+      - name: Play paired games
+        run: python3 duel.py --shard ${{ matrix.shard }}
+      - name: Save results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-duel-${{ matrix.shard }}
+          path: results/
+          retention-days: 7
+          if-no-files-found: warn
