@@ -4,6 +4,8 @@ using namespace std;
 using Clock=chrono::steady_clock;
 struct Config {int id=414,rfp=100,lmr=100,nmp=0,order=0,q=0,root=0,fast=0,tt=0,net=0,history=1,iir=0,safe=0,staged=0,margin=0,ttage=0,evalblend=0,checkext=0,rootguard=0,algo=0,tactic=0,searchfix=0,orderfix=0;};
 Config C;
+// Experimental search controls. All defaults preserve the selected version.
+int tuneNullDelta=0,tuneHistoryPct=100,baseLmr=100,baseRfp=100;
 void configure(int v){C.id=v;switch(v){
  case 414: C.tt=1;break;
  case 415: C.lmr=82;C.rfp=85;C.iir=1;break;
@@ -163,7 +165,7 @@ int search(const Pos&p,int d,int a,int z,int ply,int ext=0,bool nullOK=true,Move
  statStack[ply]=check?32001:staticE;bool improving=ply>=2&&statStack[ply-2]!=32001&&staticE>statStack[ply-2];
  if(!skip&&!pv&&!check&&nonpawn&&abs(z)<27000&&d<=6&&staticE-(improving?75:105)*d*C.rfp/100-((C.searchfix&2)?((p.phase<10?55:15)+(!improving?35:0)):0)>=z)return (C.algo&8)?(staticE+z)/2:staticE;
  if(!skip&&!pv&&!check&&d<=2&&staticE+((C.tactic&4)?320:220)*d<a){int v=qs(p,a,z,ply);if(v<=a)return v;}
- if(!skip&&nullOK&&!pv&&d>=3&&!check&&abs(z)<28000&&staticE>=z-(C.nmp&&improving?30:0)+((C.searchfix&512)?(p.phase<10?100:25):0)&&nonpawn&&(!(C.algo&8)||p.phase>5||d>=6)){Pos q=p;q.c=-p.c;q.ep=-1;q.hm=0;q.h=p.h^zs^ze[p.ep+1]^ze[0];int red=3+d/(C.nmp?4:5)+min(C.nmp?3:2,max(0,(staticE-z)/(C.nmp?140:180)));prevPiece[ply+1]=0;prevTo[ply+1]=0;int v=-search(q,d-red,-z,-z+1,ply+1,ext,false);if(v>=z&&abs(v)<29000){if((d<(C.safe?7:8)&&p.phase>=((C.searchfix&131072)?14:((C.tactic&32)?12:(C.safe?9:5))))||search(p,max(1,d-red),z-1,z,ply,ext,false)>=z)return v;}}
+ if(!skip&&nullOK&&!pv&&d>=3&&!check&&abs(z)<28000&&staticE>=z-(C.nmp&&improving?30:0)+((C.searchfix&512)?(p.phase<10?100:25):0)&&nonpawn&&(!(C.algo&8)||p.phase>5||d>=6)){Pos q=p;q.c=-p.c;q.ep=-1;q.hm=0;q.h=p.h^zs^ze[p.ep+1]^ze[0];int red=max(1,3+d/(C.nmp?4:5)+min(C.nmp?3:2,max(0,(staticE-z)/(C.nmp?140:180)))+tuneNullDelta);prevPiece[ply+1]=0;prevTo[ply+1]=0;int v=-search(q,d-red,-z,-z+1,ply+1,ext,false);if(v>=z&&abs(v)<29000){if((d<(C.safe?7:8)&&p.phase>=((C.searchfix&131072)?14:((C.tactic&32)?12:(C.safe?9:5))))||search(p,max(1,d-red),z-1,z,ply,ext,false)>=z)return v;}}
  if(!skip&&!pv&&!check&&d>=5&&abs(z)<26000&&staticE>=z-350){
  int pb=z+160-(improving?35:0);if(!hit||t.d<d-3||t.v>=pb){
  List cl;gen(p,cl,true);int cr[256];scoreMoves(p,cl,hit?t.m:Move{},ply,cr);for(int ci=0;ci<min(cl.n,5);ci++){Move m=pick(cl,cr,ci);if(see(p,m)<max(0,pb-staticE-75))continue;Pos q;if(!make(p,m,q))continue;prevPiece[ply+1]=p.b[m.a]+6;prevTo[ply+1]=m.b;int v=-qs(q,-pb,-pb+1,ply+1);if(v>=pb)v=-search(q,d-4,-pb,-pb+1,ply+1,ext,false);if(v>=pb){if(!hit||t.d<=d-3)writeTT({p.h,(int16_t)v,(int8_t)(d-3),1,m});return v-(pb-z);}}
@@ -184,7 +186,7 @@ int search(const Pos&p,int d,int a,int z,int ply,int ext=0,bool nullOK=true,Move
  }
  if(n==1)v=-search(q,dd,-z,-a,ply+1,ext+extend,true,{},!cutNode);
  else{int red=0;if(d>=3&&n>=3&&quiet&&!check&&!gives&&!killer){red=reductions[min(d,63)][min(n,255)]+(!pv);red-=h>2500;red-=h>6500;red+=h<-3500;red+=h<-7500;red-=advanced;red-=improving&&(pv||C.lmr<100);if(C.searchfix&32){red-=pv;red-=h>500;red+=!pv&&h<-1500;}if(C.searchfix&32768){red-=h>1200;red-=pv&&hit&&t.flag==0;red+=cutNode&&!pv&&h<-800;red-=staticE>old+100&&improving;}if(C.algo&1){red+=cutNode&&!pv;red-=pv;red-=hit&&t.flag==0;red+=!improving&&staticE+100<a&&h<1000;}red=max(0,min(dd-1,red));}if((C.searchfix&16)&&d>=4&&n>=5&&!quiet&&!check&&!gives&&!m.s&&see(p,m)<-100)red=max(0,min(dd-1,1+(!pv)));v=-search(q,dd-red,-a-1,-a,ply+1,ext+extend,true,{},true);if(red&&v>a)v=-search(q,dd,-a-1,-a,ply+1,ext+extend,true,{},!cutNode);if(v>a&&v<z)v=-search(q,dd,-z,-a,ply+1,ext+extend,true,{},!cutNode);}
- if(v>best){best=v;bm=m;}if(v>a)a=v;if(a>=z){if(quiet){if(C.orderfix&1)counterMoves[prevPiece[ply]][prevTo[ply]]=m;if(killers[ply][0]!=m.id()){killers[ply][1]=killers[ply][0];killers[ply][0]=m.id();}int bonus=(C.orderfix&8)?min(1800,24*d*d+100+clamp((best-z)/4,0,120)):(C.history==2?min(1600,24*d*d+80):min(2000,d*d*40));int &h=hist[idx(p.c)][m.id()];h+=bonus-bonus*h/12000;hupdate(p,m,ply,bonus);for(int j=0;j<nf;j++){hupdate(p,failed[j],ply,-bonus);int &h=hist[idx(p.c)][failed[j].id()];h-=bonus+bonus*h/12000;}}else{int &ch=capHist[idx(p.c)][abs(p.b[m.a])][m.b][abs(p.b[m.b])];ch+=min(1800,d*d*30)-min(1800,d*d*30)*ch/10000;}if((C.algo&16)||(C.orderfix&32)){int malus=min(1000,d*d*18);for(int j=0;j<nfc;j++){Move f=failedCap[j];int &ch=capHist[idx(p.c)][abs(p.b[f.a])][f.b][abs(p.b[f.b])];ch-=malus+malus*ch/10000;}}break;}if(quiet)failed[nf++]=m;else if((C.algo&16)||(C.orderfix&32))failedCap[nfc++]=m;
+ if(v>best){best=v;bm=m;}if(v>a)a=v;if(a>=z){if(quiet){if(C.orderfix&1)counterMoves[prevPiece[ply]][prevTo[ply]]=m;if(killers[ply][0]!=m.id()){killers[ply][1]=killers[ply][0];killers[ply][0]=m.id();}int bonus=(C.orderfix&8)?min(1800,24*d*d+100+clamp((best-z)/4,0,120)):(C.history==2?min(1600,24*d*d+80):min(2000,d*d*40));bonus=clamp(bonus*tuneHistoryPct/100,0,2400);int &h=hist[idx(p.c)][m.id()];h+=bonus-bonus*h/12000;hupdate(p,m,ply,bonus);for(int j=0;j<nf;j++){hupdate(p,failed[j],ply,-bonus);int &h=hist[idx(p.c)][failed[j].id()];h-=bonus+bonus*h/12000;}}else{int &ch=capHist[idx(p.c)][abs(p.b[m.a])][m.b][abs(p.b[m.b])];ch+=min(1800,d*d*30)-min(1800,d*d*30)*ch/10000;}if((C.algo&16)||(C.orderfix&32)){int malus=min(1000,d*d*18);for(int j=0;j<nfc;j++){Move f=failedCap[j];int &ch=capHist[idx(p.c)][abs(p.b[f.a])][f.b][abs(p.b[f.b])];ch-=malus+malus*ch/10000;}}break;}if(quiet)failed[nf++]=m;else if((C.algo&16)||(C.orderfix&32))failedCap[nfc++]=m;
  }
  if(!n)return skip?a:check?-MATE+ply:drawval(p);if(skip)return best;
  if(d>=3&&!check&&bm.a!=bm.b&&!p.b[bm.b]&&!bm.s&&abs(best)<28000&&(best>old&&best<z||best>=z&&best>staticE||best<=old&&best<staticE)){int &ch=corr[idx(p.c)][key];int target=clamp((best-raw)*20,-2400,2400);int strength=(C.searchfix&524288)&&!(best>old&&best<z)?max(1,min(d,8)/2):min(d,8);ch+=(target-ch)*strength/32;int &ch2=pieceCorr[idx(p.c)][key2];ch2+=(target-ch2)*strength/40;}if(!hit||d>=t.d-1||best>old&&best<z){writeTT({p.h,(int16_t)best,(int8_t)d,(int8_t)(best>=z?1:best<=old?-1:0),bm});}return best;
@@ -275,6 +277,7 @@ bool loadVersion(const string&v){
  auto cfg=versionConfigPath(v),net=versionNetPath(v);
  if(!filesystem::exists(cfg)||!filesystem::exists(net))return false;
  resetSearchConfig();loadConfigFile(cfg);
+ baseLmr=C.lmr;baseRfp=C.rfp;tuneNullDelta=0;tuneHistoryPct=100;
  for(int d=1;d<64;d++)for(int n=1;n<256;n++)reductions[d][n]=1+int(log(double(d))*log(double(n))/(2.20*C.lmr/100.0));
  load(modelPath.string());nnload(modelPath.string(),net.string());
  selectedVersion=v;rankEnabled=false;rankWeights.fill(0.);
@@ -361,6 +364,14 @@ void setOption(const string&line){
  while(!name.empty()&&isspace((unsigned char)name.back()))name.pop_back();while(!value.empty()&&isspace((unsigned char)value.front()))value.erase(value.begin());while(!value.empty()&&isspace((unsigned char)value.back()))value.pop_back();
  if(name=="threads"){try{int n=stoi(value);stopAndJoin();workers=clamp(n,1,16);searchPool.reset();}catch(...){}}
  else if(name=="version"){stopAndJoin();try{if(!loadVersion(value))uciOut("info string unknown or incomplete model "+value);}catch(const exception&e){uciOut(string("info string model load failed: ")+e.what());}}
+ else if(name=="searchtuning"){
+  stopAndJoin();istringstream in(value);int l,r,n,h;string extra;
+  if((in>>l>>r>>n>>h)&&!(in>>extra)&&l>=-15&&l<=15&&r>=-20&&r<=20&&n>=-1&&n<=1&&h>=75&&h<=125&&baseLmr+l>=50&&baseRfp+r>=50){
+   C.lmr=baseLmr+l;C.rfp=baseRfp+r;tuneNullDelta=n;tuneHistoryPct=h;
+   for(int d=1;d<64;d++)for(int k=1;k<256;k++)reductions[d][k]=1+int(log(double(d))*log(double(k))/(2.20*C.lmr/100.0));
+   searchPool.reset();clearTT();
+  }else uciOut("info string invalid SearchTuning");
+ }
  else if(name=="rankweights"){
   stopAndJoin();istringstream input(value);RFVec next{};bool ok=selectedVersion=="V1265";
   for(double &w:next)if(!(input>>w)||!isfinite(w)||abs(w)>10)ok=false;
@@ -374,7 +385,7 @@ void uciLoop(){
  Pos current=fen(START_FEN);string line;
  while(getline(cin,line)){
   istringstream in(line);string cmd;in>>cmd;cmd=lowerAscii(cmd);if(cmd.empty())continue;
-  if(cmd=="uci"){uciOut("id name Ayanokoji UCI "+selectedVersion);uciOut("id author Ayanokoji project");uciOut("option name Threads type spin default 1 min 1 max 16");uciOut("option name Version type string default V1220");uciOut("option name OnlineNet type string default <empty>");uciOut("option name RankWeights type string default <empty>");uciOut("uciok");}
+  if(cmd=="uci"){uciOut("id name Ayanokoji UCI "+selectedVersion);uciOut("id author Ayanokoji project");uciOut("option name Threads type spin default 1 min 1 max 16");uciOut("option name Version type string default V1220");uciOut("option name OnlineNet type string default <empty>");uciOut("option name RankWeights type string default <empty>");uciOut("option name SearchTuning type string default 0 0 0 100");uciOut("uciok");}
   else if(cmd=="isready")uciOut("readyok");
   else if(cmd=="setoption")setOption(line);
   else if(cmd=="ucinewgame"){stopAndJoin();gameHist.clear();clearTT();}
