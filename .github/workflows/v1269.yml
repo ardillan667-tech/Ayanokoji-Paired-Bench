@@ -1,0 +1,35 @@
+name: V1269 5M vs V1265
+on:
+  push:
+    branches: [v1269-5m-distribuido]
+    paths: [v1269.trigger]
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [1, 2]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract
+        run: |
+          cat v1269_bundle.b64.part* | base64 -d > /tmp/aya.tar.gz
+          echo '48e58fb24e81e9f684d661353abea0d97c1e02bac899740d48e405990888d6cb  /tmp/aya.tar.gz' | sha256sum -c -
+          mkdir /tmp/aya
+          tar -xzf /tmp/aya.tar.gz -C /tmp/aya
+          bash /tmp/aya/build.sh
+      - name: Play
+        env:
+          ROLE: ${{ matrix.role }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 10
+          WORKERS: 1
+          RESULT_DIR: /tmp/aya/results
+        run: python3 -u /tmp/aya/runner.py
