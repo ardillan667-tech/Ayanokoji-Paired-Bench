@@ -1,0 +1,38 @@
+name: V1266 25 vs V1265+ public distributed 3+2
+on:
+  push:
+    branches: [v1266-distribuido-25]
+    paths: [v1266-reparto.tar.gz]
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: |
+          mkdir work
+          tar -xzf v1266-reparto.tar.gz -C work
+          bash work/build.sh
+      - name: Paired games
+        env:
+          ROLE: '1'
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '12'
+          RESULT_DIR: ${{ github.workspace }}/results
+        run: python3 -u work/runner.py
+      - name: Save PGN and checkpoints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v1266-public-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: results/
+          retention-days: 1
+          if-no-files-found: warn
